@@ -20,7 +20,9 @@ class AssetClass(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
-    accounts: Mapped[list["Account"]] = relationship(back_populates="asset_class")
+    accounts: Mapped[list["Account"]] = relationship(
+        back_populates="asset_class", cascade="all, delete-orphan"
+    )
 
 
 class Account(Base):
@@ -34,8 +36,12 @@ class Account(Base):
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     asset_class: Mapped[AssetClass] = relationship(back_populates="accounts")
-    transactions: Mapped[list["Transaction"]] = relationship(back_populates="account")
-    valuations: Mapped[list["Valuation"]] = relationship(back_populates="account")
+    transactions: Mapped[list["Transaction"]] = relationship(
+        back_populates="account", cascade="all, delete-orphan"
+    )
+    valuations: Mapped[list["Valuation"]] = relationship(
+        back_populates="account", cascade="all, delete-orphan"
+    )
 
 
 class Transaction(Base):

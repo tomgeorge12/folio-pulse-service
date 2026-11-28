@@ -29,6 +29,8 @@ The health endpoint is available at `http://localhost:8000/api/v1/health`; inter
 
 The initial API routes cover asset classes, accounts, transactions, valuations, account history, and account metrics. Records are archived rather than deleted so portfolio history is preserved. Duplicate valuation dates for one account return `409 Conflict`.
 
+Permanent delete endpoints are available for asset classes, accounts, transactions, and valuations. Deleting an account also deletes its transactions and valuations; deleting an asset class deletes its accounts and all their entries. These actions cannot be undone.
+
 ## Render and Neon deployment
 
 This repository includes `render.yaml` for a free Render web service. Create the service from this repository's Blueprint and provide these secrets/settings when prompted:
@@ -60,10 +62,14 @@ The API uses a single-owner HTTP Basic access gate when `APP_USERNAME` and `APP_
 
 - `GET|POST /api/v1/asset-classes`
 - `PATCH /api/v1/asset-classes/{id}` and `POST /api/v1/asset-classes/{id}/archive`
+- `DELETE /api/v1/asset-classes/{id}` (also permanently deletes its accounts and their records)
 - `GET|POST /api/v1/accounts`
 - `PATCH /api/v1/accounts/{id}` and `POST /api/v1/accounts/{id}/archive`
+- `DELETE /api/v1/accounts/{id}` (also permanently deletes its transactions and valuations)
 - `GET|POST /api/v1/accounts/{id}/transactions`; `PATCH /api/v1/transactions/{id}`
+- `DELETE /api/v1/transactions/{id}`
 - `GET|POST /api/v1/accounts/{id}/valuations`; `PATCH /api/v1/valuations/{id}`
+- `DELETE /api/v1/valuations/{id}`
 - `GET /api/v1/accounts/{id}/metrics`, `GET /api/v1/accounts/{id}/snapshots`, and `GET /api/v1/accounts/{id}/history`
 
 OpenAPI documentation at `/docs` provides request and response schemas for these routes.

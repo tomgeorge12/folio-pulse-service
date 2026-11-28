@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -105,6 +105,14 @@ def archive_asset_class(asset_class_id: UUID, db: Session = Depends(get_db)):
     return asset_class
 
 
+@router.delete("/asset-classes/{asset_class_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["asset classes"])
+def delete_asset_class(asset_class_id: UUID, db: Session = Depends(get_db)) -> Response:
+    asset_class = _asset_class_or_404(db, asset_class_id)
+    db.delete(asset_class)
+    _commit(db)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.get("/accounts", response_model=list[AccountRead], tags=["accounts"])
 def list_accounts(
     include_archived: bool = Query(default=False),
@@ -155,6 +163,14 @@ def archive_account(account_id: UUID, db: Session = Depends(get_db)):
     return account
 
 
+@router.delete("/accounts/{account_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["accounts"])
+def delete_account(account_id: UUID, db: Session = Depends(get_db)) -> Response:
+    account = _account_or_404(db, account_id)
+    db.delete(account)
+    _commit(db)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.get("/accounts/{account_id}/transactions", response_model=list[TransactionRead], tags=["transactions"])
 def list_transactions(account_id: UUID, db: Session = Depends(get_db)):
     _account_or_404(db, account_id)
@@ -185,6 +201,16 @@ def update_transaction(transaction_id: UUID, payload: TransactionUpdate, db: Ses
     return transaction
 
 
+@router.delete("/transactions/{transaction_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["transactions"])
+def delete_transaction(transaction_id: UUID, db: Session = Depends(get_db)) -> Response:
+    transaction = db.get(Transaction, transaction_id)
+    if transaction is None:
+        raise _not_found("Transaction")
+    db.delete(transaction)
+    _commit(db)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.get("/accounts/{account_id}/valuations", response_model=list[ValuationRead], tags=["valuations"])
 def list_valuations(account_id: UUID, db: Session = Depends(get_db)):
     _account_or_404(db, account_id)
@@ -213,6 +239,16 @@ def update_valuation(valuation_id: UUID, payload: ValuationUpdate, db: Session =
     _commit(db)
     db.refresh(valuation)
     return valuation
+
+
+@router.delete("/valuations/{valuation_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["valuations"])
+def delete_valuation(valuation_id: UUID, db: Session = Depends(get_db)) -> Response:
+    valuation = db.get(Valuation, valuation_id)
+    if valuation is None:
+        raise _not_found("Valuation")
+    db.delete(valuation)
+    _commit(db)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 def _history_data(db: Session, account_id: UUID):

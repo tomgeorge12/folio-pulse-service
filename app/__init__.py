@@ -1,0 +1,1 @@
+"""Folio Pulse backend application."""

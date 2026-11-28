@@ -1,0 +1,14 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: folio_pulse
+      POSTGRES_USER: folio
+      POSTGRES_PASSWORD: folio
+    ports:
+      - "5432:5432"
+    volumes:
+      - folio-pulse-postgres:/var/lib/postgresql/data
+
+volumes:
+  folio-pulse-postgres:

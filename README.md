@@ -29,33 +29,6 @@ The health endpoint is available at `http://localhost:8000/api/v1/health`; inter
 
 The initial API routes cover asset classes, accounts, transactions, valuations, account history, and account metrics. Records are archived rather than deleted so portfolio history is preserved. Duplicate valuation dates for one account return `409 Conflict`.
 
-## Render and Neon deployment
-
-This repository includes `render.yaml` for a free Render web service. Create the service from this repository's Blueprint and provide these secrets/settings when prompted:
-
-- `DATABASE_URL`: Neon connection string. Use the pooled connection string and the `postgresql+psycopg://` scheme (the app also converts Neon `postgresql://` and `postgres://` URLs automatically).
-- `APP_USERNAME` and `APP_PASSWORD`: a strong, unique username and password for the single-owner sign-in screen.
-- `CORS_ORIGINS`: the exact frontend origin, such as `https://folio-pulse-frontend.onrender.com` (no trailing slash). Comma-separate additional trusted origins if needed.
-- `APP_ENV` is set to `production` by the Blueprint. Production startup fails closed if credentials are missing or if the database URL resolves to SQLite.
-
-The API root directory is this repository root. Render installs dependencies with `pip install -r requirements.txt`, starts the service with Uvicorn on Render's `$PORT`, and checks `/api/v1/health`. Health reports success only when the database answers a simple query.
-
-### Apply migrations on the free plan
-
-Render's pre-deploy migration command is available only on paid web services. For the free plan, run migrations from this directory against Neon before deploying a schema change. In PowerShell, set `DATABASE_URL` to the Neon URL, then run:
-
-```powershell
-$env:DATABASE_URL = "postgresql+psycopg://USER:PASSWORD@HOST/DBNAME?sslmode=require"
-& ..\.venv\Scripts\python.exe -m alembic upgrade head
-Remove-Item Env:DATABASE_URL
-```
-
-The command above assumes the virtual environment is in the workspace parent directory. If it is inside this backend repository, use `& .\.venv\Scripts\python.exe -m alembic upgrade head` instead.
-
-Do not commit a real database URL or owner password. The local SQLite default remains available only for development.
-
-The API uses a single-owner HTTP Basic access gate when `APP_USERNAME` and `APP_PASSWORD` are configured. The frontend keeps credentials in the current browser tab's session storage and sends them over HTTPS to the API. Local development stays open when both variables are unset and `APP_ENV` is not production.
-
 ### API overview
 
 - `GET|POST /api/v1/asset-classes`

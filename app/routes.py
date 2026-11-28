@@ -6,7 +6,6 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .auth import require_app_auth
 from .calculations import calculate_account_metrics, calculate_account_snapshots
 from .database import get_db
 from .models import Account, AssetClass, Transaction, Valuation
@@ -28,7 +27,7 @@ from .schemas import (
     ValuationUpdate,
 )
 
-router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_app_auth)])
+router = APIRouter(prefix="/api/v1")
 
 
 def _not_found(label: str) -> HTTPException:

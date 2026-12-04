@@ -115,7 +115,9 @@ class AssetClass(Base):
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     accounts: Mapped[list["Account"]] = relationship(
-        back_populates="asset_class", cascade="all, delete-orphan"
+        back_populates="asset_class",
+        cascade="all, delete-orphan",
+        foreign_keys="Account.asset_class_id",
     )
     user: Mapped[User] = relationship(back_populates="asset_classes")
 

@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import os
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Session
 from .auth import require_app_auth
 from .calculations import calculate_account_metrics, calculate_account_snapshots
 from .database import get_db
-from .models import Account, AssetClass, Transaction, Valuation
+from .models import Account, AssetClass, Transaction, User, Valuation
 from .schemas import (
     AccountCreate,
     AccountHistoryRead,
@@ -60,6 +61,27 @@ def _asset_class_or_404(db: Session, asset_class_id: UUID) -> AssetClass:
     return asset_class
 
 
+def _legacy_user_or_503(db: Session) -> User:
+    """Keep the existing single-owner API usable until session auth is added."""
+    username = os.getenv("APP_USERNAME", "folio_admin").strip().casefold()
+    user = db.scalar(select(User).where(User.username_normalized == username))
+    if user is None:
+        raise HTTPException(
+            status_code=503,
+            detail="The legacy owner has not been migrated. Apply the user ownership migration first.",
+        )
+    return user
+
+
+def _owned_asset_class_or_404(db: Session, asset_class_id: UUID, user_id: UUID) -> AssetClass:
+    asset_class = db.scalar(
+        select(AssetClass).where(AssetClass.id == asset_class_id, AssetClass.user_id == user_id)
+    )
+    if asset_class is None:
+        raise _not_found("Asset class")
+    return asset_class
+
+
 @router.get("/asset-classes", response_model=list[AssetClassRead], tags=["asset classes"])
 def list_asset_classes(
     include_archived: bool = Query(default=False), db: Session = Depends(get_db)
@@ -77,7 +99,8 @@ def list_asset_classes(
     tags=["asset classes"],
 )
 def create_asset_class(payload: AssetClassCreate, db: Session = Depends(get_db)):
-    asset_class = AssetClass(**payload.model_dump())
+    legacy_user = _legacy_user_or_503(db)
+    asset_class = AssetClass(user_id=legacy_user.id, **payload.model_dump())
     db.add(asset_class)
     _commit(db)
     db.refresh(asset_class)
@@ -129,10 +152,11 @@ def list_accounts(
 
 @router.post("/accounts", response_model=AccountRead, status_code=201, tags=["accounts"])
 def create_account(payload: AccountCreate, db: Session = Depends(get_db)):
-    asset_class = _asset_class_or_404(db, payload.asset_class_id)
+    legacy_user = _legacy_user_or_503(db)
+    asset_class = _owned_asset_class_or_404(db, payload.asset_class_id, legacy_user.id)
     if asset_class.archived_at is not None:
         raise HTTPException(status_code=409, detail="Cannot add an account to an archived asset class")
-    account = Account(**payload.model_dump())
+    account = Account(user_id=legacy_user.id, **payload.model_dump())
     db.add(account)
     _commit(db)
     db.refresh(account)
@@ -144,7 +168,7 @@ def update_account(account_id: UUID, payload: AccountUpdate, db: Session = Depen
     account = _account_or_404(db, account_id)
     changes = payload.model_dump(exclude_unset=True)
     if changes.get("asset_class_id"):
-        asset_class = _asset_class_or_404(db, changes["asset_class_id"])
+        asset_class = _owned_asset_class_or_404(db, changes["asset_class_id"], account.user_id)
         if asset_class.archived_at is not None:
             raise HTTPException(status_code=409, detail="Cannot move an account to an archived asset class")
     for key, value in changes.items():

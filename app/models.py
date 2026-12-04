@@ -29,6 +29,7 @@ class User(Base):
     __table_args__ = (
         UniqueConstraint("username_normalized", name="uq_users_username_normalized"),
         UniqueConstraint("email_normalized", name="uq_users_email_normalized"),
+        UniqueConstraint("pending_email_normalized", name="uq_users_pending_email_normalized"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -38,6 +39,8 @@ class User(Base):
     # registrations must always provide an email address.
     email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     email_normalized: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    pending_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    pending_email_normalized: Mapped[str | None] = mapped_column(String(320), nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -58,6 +61,7 @@ class Session(Base):
         ForeignKey("users.id", name="fk_sessions_user_id_users", ondelete="CASCADE")
     )
     token_hash: Mapped[str] = mapped_column(String(64))
+    csrf_token_hash: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -76,6 +80,7 @@ class EmailVerificationToken(Base):
         ForeignKey("users.id", name="fk_email_verification_tokens_user_id_users", ondelete="CASCADE")
     )
     token_hash: Mapped[str] = mapped_column(String(64))
+    target_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -96,6 +101,18 @@ class PasswordResetToken(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AuthAttempt(Base):
+    __tablename__ = "auth_attempts"
+    __table_args__ = (
+        Index("ix_auth_attempts_action_key_time", "action", "key_hash", "attempted_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    action: Mapped[str] = mapped_column(String(32))
+    key_hash: Mapped[str] = mapped_column(String(64))
+    attempted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
 class AssetClass(Base):

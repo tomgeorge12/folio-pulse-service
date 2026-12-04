@@ -37,30 +37,29 @@ Permanent delete endpoints are available for asset classes, accounts, transactio
 
 ## Render and Neon deployment
 
-This repository includes `render.yaml` for a free Render web service. Create the service from this repository's Blueprint and provide these secrets/settings when prompted:
+This repository includes `render.yaml` for the Render API service. Configure these values on the **backend web service**:
 
-- `DATABASE_URL`: Neon connection string. Use the pooled connection string and the `postgresql+psycopg://` scheme (the app also converts Neon `postgresql://` and `postgres://` URLs automatically).
-- `APP_USERNAME` and `APP_PASSWORD`: a strong, unique username and password for the single-owner sign-in screen.
-- `CORS_ORIGINS`: the exact frontend origin, such as `https://folio-pulse-frontend.onrender.com` (no trailing slash). Comma-separate additional trusted origins if needed.
-- `APP_ENV` is set to `production` by the Blueprint. Production startup fails closed if credentials are missing or if the database URL resolves to SQLite.
+- `DATABASE_URL`: Neon PostgreSQL connection string. Use the pooled URL for runtime and the `postgresql+psycopg://` scheme.
+- `CORS_ORIGINS`: exact frontend origin, such as `https://folio-pulse-frontend.onrender.com`, with no trailing slash.
+- `APP_BASE_URL`: exact HTTPS frontend origin used to construct verification and password-reset links.
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, and `SMTP_USE_SSL`: credentials and sender settings from your email provider. Port 587 normally uses `SMTP_USE_SSL=false` with STARTTLS; port 465 normally uses `SMTP_USE_SSL=true`.
+- `APP_ENV` is set to `production` in the Blueprint. Production requires PostgreSQL.
 
-The API root directory is this repository root. Render installs dependencies with `pip install -r requirements.txt`, starts the service with Uvicorn on Render's `$PORT`, and checks `/api/v1/health`. Health reports success only when the database answers a simple query.
+Never commit Neon or SMTP credentials. The API runs Uvicorn on Render's `$PORT` and checks `/api/v1/health`.
 
-### Apply migrations on the free plan
+### Migrations
 
-Render's pre-deploy migration command is available only on paid web services. For the free plan, run migrations from this directory against Neon before deploying a schema change. In PowerShell, set `DATABASE_URL` to the Neon URL, then run:
+The production database already has the user-ownership and auth-session migrations (`0002_users_and_ownership` and `0003_auth_session_security`) applied. Phase 5 adds no database migration; **do not rerun those migrations as part of this release**. For a future schema change, use the manual migration steps in [deployment-runbook.md](../deployment-runbook.md), because Render's free web service does not provide a pre-deploy command.
 
-```powershell
-$env:DATABASE_URL = "postgresql+psycopg://USER:PASSWORD@HOST/DBNAME?sslmode=require"
-& ..\.venv\Scripts\python.exe -m alembic upgrade head
-Remove-Item Env:DATABASE_URL
-```
+Migration `0002` alone needs the legacy `APP_USERNAME` and `APP_PASSWORD` values while it backfills the original account. Those values are no longer runtime authentication settings and should not be added to the deployed service. The deployed API now accepts authenticated cookie sessions only.
 
-The command above assumes the virtual environment is in the workspace parent directory. If it is inside this backend repository, use `& .\.venv\Scripts\python.exe -m alembic upgrade head` instead.
+### Authentication and email
 
-Do not commit a real database URL or owner password. Before running migration `0002` against Neon, make sure the current `APP_USERNAME` and `APP_PASSWORD` values are available in the migration process; use the same values configured on the existing Render service. For schema migrations, use Neon's direct connection string (pooling toggle off, so the hostname does not contain `-pooler`). The local SQLite default remains available only for development.
+The API exposes registration, email verification, session login/logout, password recovery, and profile-management routes under `/api/v1/auth`. Passwords use Argon2id hashes. Random session tokens are stored as hashes and sent in `HttpOnly`, `Secure` production cookies. Authenticated writes require a CSRF token. Auth attempts are rate-limited in the database.
 
-The API uses a single-owner HTTP Basic access gate when `APP_USERNAME` and `APP_PASSWORD` are configured. The frontend keeps credentials in the current browser tab's session storage and sends them over HTTPS to the API. Local development stays open when both variables are unset and `APP_ENV` is not production.
+The React app sends cookies and CSRF tokens and no longer uses HTTP Basic or browser credential storage. Every investment-data operation is scoped to the session user's `user_id`; nested transactions and valuations are authorized through their owning account. Cross-user or missing records return the same `404` response.
+
+Email delivery is unavailable until the SMTP values above are set and the sender is verified with the provider. Registration and profile email changes require verification. Password-reset responses remain generic whether or not an account matches the submitted email.
 
 ### API overview
 

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from .database import get_db
 from .routes import router
+from .user_auth import router as user_auth_router
 
 app = FastAPI(title="Folio Pulse API", version="0.1.0")
 
@@ -27,6 +28,20 @@ app.add_middleware(
 )
 
 app.include_router(router)
+app.include_router(user_auth_router)
+
+
+@app.middleware("http")
+async def add_security_headers(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/v1/"):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    return response
 
 
 @app.get("/api/v1/health", tags=["system"])

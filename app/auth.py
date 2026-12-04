@@ -1,35 +1,38 @@
-import os
-import secrets
+from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session as DbSession
 
-from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
-
-
-_environment = os.getenv("APP_ENV", "development").lower()
-_username = os.getenv("APP_USERNAME")
-_password = os.getenv("APP_PASSWORD")
-_security = HTTPBasic(auto_error=False)
-
-if bool(_username) != bool(_password):
-    raise RuntimeError("Set both APP_USERNAME and APP_PASSWORD, or leave both unset.")
-if _environment in {"production", "prod"} and not (_username and _password):
-    raise RuntimeError("APP_USERNAME and APP_PASSWORD are required when APP_ENV=production.")
+from .database import get_db
+from .models import Session as UserSession, User, utc_now
+from .user_auth import SESSION_COOKIE, _require_csrf, _sha256
 
 
-def require_app_auth(credentials: HTTPBasicCredentials | None = Depends(_security)) -> None:
-    # Local development remains convenient; production requires credentials.
-    if not _username or not _password:
-        return
-
-    username_ok = credentials is not None and secrets.compare_digest(
-        credentials.username.encode("utf-8"), _username.encode("utf-8")
+def _unauthorized() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Authentication required",
     )
-    password_ok = credentials is not None and secrets.compare_digest(
-        credentials.password.encode("utf-8"), _password.encode("utf-8")
-    )
-    if not (username_ok and password_ok):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required",
-            headers={"WWW-Authenticate": "Basic"},
+
+
+def get_api_user(request: Request, db: DbSession = Depends(get_db)) -> User:
+    """Resolve API identity exclusively from the authenticated cookie session."""
+    raw_session = request.cookies.get(SESSION_COOKIE)
+    if not raw_session:
+        raise _unauthorized()
+
+    session = db.scalar(
+        select(UserSession).where(
+            UserSession.token_hash == _sha256(raw_session),
+            UserSession.revoked_at.is_(None),
+            UserSession.expires_at > utc_now(),
         )
+    )
+    if session is None:
+        raise _unauthorized()
+    if request.method.upper() not in {"GET", "HEAD", "OPTIONS"}:
+        _require_csrf(request, session)
+
+    user = db.get(User, session.user_id)
+    if user is None or not user.is_active:
+        raise _unauthorized()
+    return user

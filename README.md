@@ -55,7 +55,7 @@ Migration `0002` alone needs the legacy `APP_USERNAME` and `APP_PASSWORD` values
 
 ### Authentication and email
 
-The API exposes registration, email verification, session login/logout, password recovery, and profile-management routes under `/api/v1/auth`. Passwords use Argon2id hashes. Random session tokens are stored as hashes and sent in `HttpOnly`, `Secure` production cookies. Authenticated writes require a CSRF token. Auth attempts are rate-limited in the database.
+The API exposes registration, email verification, session login/logout, password recovery, and profile-management routes under `/api/v1/auth`. Passwords use Argon2id hashes. Random session tokens are stored as hashes and sent in `HttpOnly`, `Secure` production cookies. Production cookies use `SameSite=None` so the browser sends them between the separate Render frontend and API sites; local development uses `SameSite=Lax`. Authenticated writes still require a CSRF token and an allowed origin. Auth attempts are rate-limited in the database.
 
 The React app sends cookies and CSRF tokens and no longer uses HTTP Basic or browser credential storage. Every investment-data operation is scoped to the session user's `user_id`; nested transactions and valuations are authorized through their owning account. Cross-user or missing records return the same `404` response.
 

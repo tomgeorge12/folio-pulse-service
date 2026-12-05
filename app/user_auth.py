@@ -162,6 +162,12 @@ def _secure_cookie() -> bool:
     return os.getenv("APP_ENV", "development").strip().lower() in {"production", "prod"}
 
 
+def _cookie_samesite() -> str:
+    # Render serves the frontend and API from separate onrender.com sites.
+    # Cross-site fetches require SameSite=None, and browsers require Secure with it.
+    return "none" if _secure_cookie() else "lax"
+
+
 def _create_session(db: DbSession, user: User) -> tuple[UserSession, str, str]:
     session_token = secrets.token_urlsafe(32)
     csrf_token = secrets.token_urlsafe(32)
@@ -186,7 +192,7 @@ def _set_session_cookie(response: Response, token: str) -> None:
         path="/api/v1",
         secure=_secure_cookie(),
         httponly=True,
-        samesite="lax",
+        samesite=_cookie_samesite(),
     )
 
 
@@ -196,7 +202,7 @@ def _clear_session_cookie(response: Response) -> None:
         path="/api/v1",
         secure=_secure_cookie(),
         httponly=True,
-        samesite="lax",
+        samesite=_cookie_samesite(),
     )
 
 
